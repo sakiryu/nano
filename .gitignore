@@ -1,0 +1,53 @@
+# Build output
+build/
+out/
+cmake-build-*/
+
+nul
+
+# IDE
+.vs/
+.vscode/
+*.user
+*.suo
+*.sln.docstates
+
+# Claude
+.claude/
+
+# Dependencies (frontend)
+resources/frontend/node_modules/
+resources/frontend/dist/
+
+# Qt generated
+*.moc
+moc_*.cpp
+ui_*.h
+qrc_*.cpp
+*_autogen/
+
+# Object files
+*.o
+*.obj
+
+# Binaries
+*.exe
+*.dll
+*.lib
+*.a
+*.so
+
+# Debug files
+*.pdb
+*.ilk
+
+# Logs
+*.log
+nano.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Misc
+nul

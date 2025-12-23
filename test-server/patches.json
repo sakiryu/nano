@@ -1,0 +1,7 @@
+{
+  "patches": {
+    "data/config.txt": "5236835fb841f838477e8f892cc54ffacdd0a329b59d943bd433babf792c60f0",
+    "data/assets/readme.txt": "5c51780b61bd1d35397c90dcc8e4131c6961f0e6fcf1b1f70a731b8969d65d36",
+    "app.exe": "a7308a4e8fcbd366e731c05e95b84f8e55d1e9392bccf6a0d99ac72b0922badf"
+  }
+}

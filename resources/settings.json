@@ -1,0 +1,11 @@
+{
+	"name": "NanoLauncher v1.0 - For all your games",
+	"size": {
+		"width": 1334,
+		"height": 768
+	},
+	"appToRun": "app.exe",
+	"args": [],
+	"patchUrl": "http://localhost:8080/patches.json",
+	"paxFile": ""
+}

@@ -1,0 +1,11 @@
+<RCC>
+    <qresource prefix="/">
+        <file>assets/index.html</file>
+        <file>assets/qwebchannel.js</file>
+        <file>assets/js/index.js</file>
+        <file>assets/css/style.css</file>
+        <file>assets/logo.png</file>
+        <file>assets/topography.png</file>
+        <file>settings.json</file>
+    </qresource>
+</RCC>

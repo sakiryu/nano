@@ -1,0 +1,4 @@
+# Game Configuration File
+version=1.0.0
+debug=false
+max_players=100
