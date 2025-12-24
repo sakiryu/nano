@@ -9,11 +9,12 @@
 #include <QWebEngineProfile>
 #include <QBuffer>
 
-#include <unordered_set>
-#include <unordered_map>
-#include <string_view>
 #include <algorithm>
 #include <cctype>
+#include <ranges>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace
 {
@@ -26,7 +27,7 @@ namespace
                             QWebEngineUrlScheme::LocalAccessAllowed);
             QWebEngineUrlScheme::registerScheme(scheme);
         }
-    } pax_scheme_registrar;
+    } s_pax_scheme_registrar;
 
     std::string_view get_mime_type(std::string_view extension)
     {
@@ -63,16 +64,14 @@ namespace
         }
 
         std::string ext(path.substr(pos + 1));
-        std::transform(ext.begin(), ext.end(), ext.begin(),
-                      [](unsigned char c) { return std::tolower(c); });
+        std::ranges::transform(ext, ext.begin(), [](unsigned char c) { return std::tolower(c); });
         return ext;
     }
 
     class PaxSchemeHandler : public QWebEngineUrlSchemeHandler
     {
     public:
-        explicit PaxSchemeHandler(IVfsPtr vfs)
-            : m_vfs(std::move(vfs)){}
+        explicit PaxSchemeHandler(IVfsPtr vfs) : m_vfs(std::move(vfs)){}
 
         void requestStarted(QWebEngineUrlRequestJob* request) override
         {
@@ -84,21 +83,17 @@ namespace
 
             auto file_path = path.toStdString();
             auto file_data = m_vfs->read(file_path);
-            if (!file_data.has_value())
+            if (!file_data)
             {
-                request->fail(QWebEngineUrlRequestJob::UrlNotFound);
-                return;
+                return request->fail(QWebEngineUrlRequestJob::UrlNotFound);
             }
 
-            auto ext = get_extension(file_path);
-            auto mime_type = get_mime_type(ext);
-
-            QByteArray data(file_data->data(), static_cast<int>(file_data->size()));
             auto buffer = new QBuffer();
-            buffer->setData(data);
+            buffer->setData(QByteArray(file_data->data(), static_cast<int>(file_data->size())));
             buffer->open(QIODevice::ReadOnly);
 
-            request->reply(QByteArray::fromStdString(std::string(mime_type)), buffer);
+            auto mime = std::string(get_mime_type(get_extension(file_path)));
+            request->reply(QByteArray::fromStdString(mime), buffer);
         }
     private:
         IVfsPtr m_vfs;
@@ -107,6 +102,7 @@ namespace
 
 void install_pax_scheme_handler(IVfsPtr vfs)
 {
+    if (!vfs) return;
     auto handler = new PaxSchemeHandler(std::move(vfs));
     QWebEngineProfile::defaultProfile()->installUrlSchemeHandler("pax", handler);
 }
@@ -134,27 +130,29 @@ bool PaxVfs::mount(std::string_view archive_path)
 {
     unmount();
 
-    m_impl->archive = std::make_unique<QuaZip>(QString::fromUtf8(archive_path.data(), archive_path.size()));
+    m_impl->archive = std::make_unique<QuaZip>(
+        QString::fromUtf8(archive_path.data(),
+        static_cast<int>(archive_path.size()))
+    );
+
     if (!m_impl->archive->open(QuaZip::mdUnzip))
     {
-        m_impl->archive.reset();
-        return false;
+        return m_impl->archive.reset(), false;
     }
 
     for (bool ok = m_impl->archive->goToFirstFile(); ok; ok = m_impl->archive->goToNextFile())
     {
-        auto file_name = m_impl->archive->getCurrentFileName();
-        if (!file_name.isEmpty())
+        if (auto name = m_impl->archive->getCurrentFileName(); !name.isEmpty())
         {
-            m_impl->file_index.insert(file_name.toStdString());
+            m_impl->file_index.insert(name.toStdString());
         }
     }
 
     if (m_impl->archive->getZipError() != UNZ_OK && m_impl->file_index.empty())
     {
-        m_impl->archive->close();
-        m_impl->archive.reset();
-        return false;
+        return m_impl->archive->close(),
+            m_impl->archive.reset(),
+            false;
     }
 
     return true;
@@ -192,7 +190,7 @@ std::optional<std::vector<char>> PaxVfs::read(std::string_view path) const
         return std::nullopt;
     }
 
-    if (!m_impl->archive->setCurrentFile(QString::fromUtf8(path.data(), path.size())))
+    if (!m_impl->archive->setCurrentFile(QString::fromUtf8(path.data(), static_cast<int>(path.size()))))
     {
         return std::nullopt;
     }
@@ -202,9 +200,7 @@ std::optional<std::vector<char>> PaxVfs::read(std::string_view path) const
     {
         return std::nullopt;
     }
-    
-    auto bytes = file.readAll();
-    file.close();
 
+    auto bytes = file.readAll();
     return std::vector<char>(bytes.begin(), bytes.end());
 }

@@ -37,8 +37,9 @@ set(SOURCES
 
 set(HEADERS
     include/application.h
-    include/data_serializer.h
+    include/json_serializer.h
     include/launcher.h
+    include/serialization.h
     include/logger.h
     include/pax_vfs.h
     include/settings.h

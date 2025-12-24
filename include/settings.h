@@ -3,7 +3,7 @@
 #include <vector>
 #include <memory>
 
-#include "data_serializer.h"
+#include "serialization.h"
 
 struct Settings
 {
@@ -17,13 +17,13 @@ struct Settings
 	{
 		int width, height;
 
-		JSON_PROPERTIES(
+		SERIALIZABLE(
 			"width", &Size::width,
 			"height", &Size::height
 		);
 	} window_dimensions;
 
-	JSON_PROPERTIES(
+	SERIALIZABLE(
 		"name", &Settings::app_name,
 		"size", &Settings::window_dimensions,
 		"appToRun", &Settings::target_app,

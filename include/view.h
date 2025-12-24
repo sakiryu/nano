@@ -1,34 +1,20 @@
 #pragma once
 
-#include <QtWidgets/QMainWindow>
-#include <QtWebEngineWidgets/QtWebEngineWidgets>
-#include <QSplashScreen>
-#include <QBitmap>
-#include <QWebChannel>
+#include <memory>
 
 #include "settings.h"
 #include "ui_channel.h"
-#include "ui_main_window.h"
 
-class MainWindow : public QMainWindow
+class IView
 {
-	Q_OBJECT
-
 public:
-	MainWindow(SettingsPtr settings, IUiChannelPtr ui_channel, QWidget* parent = Q_NULLPTR);
+	virtual ~IView() = default;
 
-	void startWindowDrag();
-
-private:
-	SettingsPtr m_settings;
-	IUiChannelPtr m_ui_channel;
-
-	Ui::MainWindowClass m_ui;
-	QPixmap m_logo;
-	QSplashScreen m_splash;
-	QWebChannel m_channel;
-	QWebEngineView m_web_view;
-
-signals:
-	void updateRequested();
+	virtual void show_minimized() = 0;
+	virtual void close() = 0;
+	virtual void start_window_drag() = 0;
+	virtual void on_update_requested(Action handler) = 0;
 };
+using IViewPtr = std::unique_ptr<IView>;
+
+IViewPtr create_view(SettingsPtr settings, IUiChannelPtr ui_channel);

@@ -22,66 +22,52 @@ namespace
 class Launcher::Impl
 {
 public:
-    SettingsPtr settings;
     QProcess process;
     QMetaObject::Connection finished_connection;
     QMetaObject::Connection error_connection;
 };
 
 Launcher::Launcher(SettingsPtr settings)
-    : m_impl{std::make_unique<Impl>()}
-{
-    m_impl->settings = std::move(settings);
-}
+    : m_settings{ std::move(settings) },
+      m_impl{ std::make_unique<Impl>() }
+{}
 
 Launcher::~Launcher() = default;
 
-void Launcher::launch(std::function<void(LaunchResult)> on_done)
+void Launcher::launch(OnLaunchDone on_done)
 {
+    auto notify = on_done ? std::move(on_done) : OnLaunchDone{[](LaunchResult){}};
+
     if (m_impl->process.state() != QProcess::NotRunning)
     {
-        if (on_done)
-        {
-            on_done(std::unexpected("Process is already running"));
-        }
-        return;
+        return notify(std::unexpected("Process is already running"));
     }
 
-    auto exe = QString::fromStdString(m_impl->settings->target_app);
+    const auto exe = QString::fromStdString(m_settings->target_app);
     if (!QFileInfo::exists(exe))
     {
-        if (on_done)
-        {
-            on_done(std::unexpected("Executable not found: " + exe.toStdString()));
-        }
-        return;
+        return notify(std::unexpected("Executable not found: " + exe.toStdString()));
     }
 
     QStringList args;
-    for (auto const& arg : m_impl->settings->target_app_args)
+    for (auto const& arg : m_settings->target_app_args)
     {
         args << QString::fromStdString(arg);
     }
-
+    
     QObject::disconnect(m_impl->finished_connection);
     QObject::disconnect(m_impl->error_connection);
 
     m_impl->finished_connection = QObject::connect(&m_impl->process,
         QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-        [on_done](int code, QProcess::ExitStatus) {
-            if (on_done)
-            {
-                on_done(code);
-            }
+        [notify](int code, QProcess::ExitStatus) {
+            notify(code);
         });
 
     m_impl->error_connection = QObject::connect(&m_impl->process,
         &QProcess::errorOccurred,
-        [on_done](QProcess::ProcessError err) {
-            if (on_done)
-            {
-                on_done(std::unexpected(process_error_to_string(err)));
-            }
+        [notify](QProcess::ProcessError err) {
+            notify(std::unexpected(process_error_to_string(err)));
         });
 
     m_impl->process.start(exe, args);

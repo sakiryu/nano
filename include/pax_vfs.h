@@ -1,5 +1,8 @@
 #pragma once
 
+#include "settings.h"
+#include "xor_literals.h"
+
 #include <memory>
 #include <optional>
 #include <string>
@@ -36,8 +39,19 @@ public:
     std::optional<std::vector<char>> read(std::string_view path) const override;
 
 private:
-    class Impl;
-    std::unique_ptr<Impl> m_impl;
+    std::unique_ptr<class Impl> m_impl;
 };
 
 void install_pax_scheme_handler(IVfsPtr vfs);
+
+inline IVfsPtr create_vfs(SettingsPtr settings)
+{
+	if (settings->pax_file_path.empty())
+	{
+        return nullptr;
+    }
+    
+	auto vfs = std::make_shared<PaxVfs>("default-password"_xor);
+	vfs->mount(settings->pax_file_path);
+	return vfs;
+}

@@ -8,11 +8,11 @@ class UiChannel : public QObject, public IUiChannel
     Q_OBJECT
 
 public:
-    void on_launch(std::function<void()> handler) override { m_on_launch = std::move(handler); }
-    void on_restart(std::function<void()> handler) override { m_on_restart = std::move(handler); }
-    void on_minimize(std::function<void()> handler) override { m_on_minimize = std::move(handler); }
-    void on_close(std::function<void()> handler) override { m_on_close = std::move(handler); }
-    void on_drag_start(std::function<void()> handler) override { m_on_drag_start = std::move(handler); }
+    void on_launch(Action handler) override { m_on_launch = std::move(handler); }
+    void on_restart(Action handler) override { m_on_restart = std::move(handler); }
+    void on_minimize(Action handler) override { m_on_minimize = std::move(handler); }
+    void on_close(Action handler) override { m_on_close = std::move(handler); }
+    void on_drag_start(Action handler) override { m_on_drag_start = std::move(handler); }
 
     void set_state(std::string_view state) override
     {
@@ -49,11 +49,11 @@ signals:
     void gameExited(int code);
 
 private:
-    std::function<void()> m_on_launch;
-    std::function<void()> m_on_restart;
-    std::function<void()> m_on_minimize;
-    std::function<void()> m_on_close;
-    std::function<void()> m_on_drag_start;
+    Action m_on_launch;
+    Action m_on_restart;
+    Action m_on_minimize;
+    Action m_on_close;
+    Action m_on_drag_start;
 };
 
 IUiChannelPtr create_ui_channel()

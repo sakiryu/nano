@@ -1,8 +1,15 @@
 #include "application.h"
-#include "data_serializer.h"
+#include "json_serializer.h"
 #include "pax_vfs.h"
 #include "logger.h"
-#include "XorString.h"
+#include "settings.h"
+#include "updater.h"
+#include "launcher.h"
+#include "ui_channel.h"
+#include "view.h"
+#include "xor_literals.h"
+
+#include <QtWidgets/QApplication>
 
 #include <fstream>
 
@@ -11,110 +18,104 @@ namespace
 	constexpr auto SettingsFileName = "settings.json";
 }
 
-Application::Application(int argc, char** argv) :
-	m_app{ argc, argv },
-	m_settings{ load_settings() },
-	m_updater{ create_updater(m_settings) },
-	m_launcher{ create_launcher(m_settings) },
-	m_vfs{ create_vfs() },
-	m_ui_channel{ create_ui_channel() },
-	m_view{ m_settings, m_ui_channel }
+class Application::Impl : public QApplication
 {
-	if (m_vfs)
+public:
+	Impl(int argc, char** argv) : QApplication{ argc, argv },
+		settings{ load_settings() },
+		updater{ std::make_shared<Updater>(settings) },
+		launcher{ std::make_shared<Launcher>(settings) },
+		vfs{ create_vfs(settings) },
+		ui_channel{ create_ui_channel() },
+		view{ create_view(settings, ui_channel) }
 	{
-		install_pax_scheme_handler(m_vfs);
+		install_pax_scheme_handler(vfs);
+		setup_ui_handlers();
+		setup_update_handler();
 	}
 
-	m_ui_channel->on_launch([this]() {
-		m_launcher->launch([this](LaunchResult result) {
+private:
+	SettingsPtr load_settings()
+	{
+		auto file = std::ifstream{ SettingsFileName };
+		if (!file.is_open())
+		{
+			throw std::runtime_error("Failed to read settings file.");
+		}
+		
+		return std::make_shared<Settings>(
+			JsonSerializer::deserialize<Settings>(file)
+		);
+	}
+	
+	void setup_ui_handlers()
+	{
+		auto launch_handler = [this](LaunchResult result) {
 			if (!result)
 			{
-				log().error("Launch error: {}", result.error());
-				return;
+				return log().error("Launch error: {}", result.error());
 			}
+			
 			log().info("Game exited: {}", *result);
-			m_ui_channel->notify_game_exited(*result);
-		});
-	});
+			ui_channel->notify_game_exited(*result);
+		};
 
-	m_ui_channel->on_restart([this]() {
-		m_launcher->launch([this](LaunchResult result) {
-			if (!result)
-			{
-				log().error("Restart error: {}", result.error());
-				return;
-			}
-			log().info("Game restarted and exited: {}", *result);
-			m_ui_channel->notify_game_exited(*result);
-		});
-	});
+		ui_channel->on_launch([=] { launcher->launch(launch_handler); });
+		ui_channel->on_restart([=] { launcher->launch(launch_handler); });
+		ui_channel->on_minimize([this] { view->show_minimized(); });
+		ui_channel->on_close([this] { view->close(); });
+		ui_channel->on_drag_start([this] { view->start_window_drag(); });
+	}
 
-	m_ui_channel->on_minimize([this]() { m_view.showMinimized(); });
-	m_ui_channel->on_close([this]() { m_view.close(); });
-	m_ui_channel->on_drag_start([this]() { m_view.startWindowDrag(); });
+	void setup_update_handler()
+	{
+		view->on_update_requested([this] {
+			updater->check_for_updates([this](CheckResult result) {
+				if (!result)
+				{
+					return log().error("Check for updates failed: {}", result.error()),
+						ui_channel->set_state("error");
+				}
 
-	QObject::connect(&m_view, &MainWindow::updateRequested, [this]() {
-		m_updater->check_for_updates([this](CheckResult result) {
-			if (!result)
-			{
-				log().error("Check for updates failed: {}", result.error());
-				m_ui_channel->set_state("error");
-				return;
-			}
+				if (!*result)
+				{
+					return ui_channel->set_state("ready");
+				}
 
-			if (*result)
-			{
-				m_ui_channel->set_state("updating");
-
-				m_updater->begin_update(
-					[this](std::string_view file, int pct, double bytes_per_sec) {
-						m_ui_channel->send_progress(file, pct, bytes_per_sec);
+				ui_channel->set_state("updating");
+				updater->begin_update(
+					[this](std::string_view file, int pct, double bps) {
+						ui_channel->send_progress(file, pct, bps);
 					},
 					[this](UpdateResult result) {
 						if (!result)
 						{
-							log().error("Update failed: {}", result.error());
-							m_ui_channel->set_state("error");
-							return;
+							return log().error("Update failed: {}", result.error()),
+							       ui_channel->set_state("error");
 						}
-						m_ui_channel->set_state("ready");
+						ui_channel->set_state("ready");
 					}
 				);
-			}
-			else
-			{
-				m_ui_channel->set_state("ready");
-			}
+			});
 		});
-	});
-}
-
-SettingsPtr Application::load_settings()
-{
-	auto file = std::ifstream{ SettingsFileName };
-	if (!file.is_open())
-	{
-		throw std::runtime_error("Failed to read settings file.");
 	}
 
-	return std::make_shared<Settings>(
-		JsonSerializer::deserialize<Settings>(std::move(file))
-	);
+	SettingsPtr settings;
+	UpdaterPtr updater;
+	LauncherPtr launcher;
+	IVfsPtr vfs;
+	IUiChannelPtr ui_channel;
+	IViewPtr view;
+};
+
+Application::Application(int argc, char** argv)
+	: m_impl{ std::make_unique<Impl>(argc, argv) }
+{
 }
 
-IVfsPtr Application::create_vfs()
-{
-	if (m_settings->pax_file_path.empty())
-	{
-		return nullptr;
-	}
-	
-	auto vfs = std::make_shared<PaxVfs>(XorStr("default-password"));
-	vfs->mount(m_settings->pax_file_path);
-	return vfs;
-}
+Application::~Application() = default;
 
 int Application::main()
 {
-	return m_app.exec();
+	return m_impl->exec();
 }
